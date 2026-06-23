@@ -12,6 +12,7 @@ import { ServiceWorkerRegistration } from '../components/service-worker-registra
 import { ApiClientError } from '../lib/api-client';
 import { AuthProvider } from '../lib/auth-context';
 import { ProjectProvider } from '../lib/project-context';
+import { resolveServerSession } from '../lib/session-resolver';
 import { getServerSession } from '../lib/session-server';
 import type { ServerSession } from '../lib/session-server';
 import { toastBridge } from '../lib/toast-bridge';
@@ -29,7 +30,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   // beforeLoad and exposing it through the router context lets every child
   // beforeLoad / loader read the same value with zero extra network calls.
   beforeLoad: async () => {
-    const session = await getServerSession();
+    const session =
+      typeof window === 'undefined' ? await resolveServerSession() : await getServerSession();
     return { session };
   },
   // Re-export the session as loader data so consumers using

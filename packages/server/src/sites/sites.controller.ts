@@ -96,6 +96,12 @@ export class SitesController {
     return this.sitesService.getSchedule(siteId, user.sub);
   }
 
+  @Delete(':siteId/schedule')
+  @ApiOperation({ summary: 'Eliminar schedule del proyecto' })
+  deleteSchedule(@CurrentUser() user: { sub: string }, @Param('siteId') siteId: string) {
+    return this.sitesService.deleteSchedule(siteId, user.sub);
+  }
+
   @Get(':siteId/crawl-config')
   @ApiOperation({ summary: 'Obtener config de crawler del sitio (resuelta con defaults)' })
   getCrawlConfig(@CurrentUser() user: { sub: string }, @Param('siteId') siteId: string) {
