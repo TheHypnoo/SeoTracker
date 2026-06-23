@@ -1,6 +1,6 @@
 import { useForm } from '@tanstack/react-form';
 import { Link, createFileRoute } from '@tanstack/react-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Eye, Globe, Play, Plus, Search, Zap } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '#/components/button';
@@ -90,6 +90,9 @@ function ProjectProjectsPage() {
     },
     enabled: Boolean(auth.accessToken),
     refetchInterval: pollWhileAnyLatestAuditActive,
+    // Keep the previous page visible while typing/filtering so the grid does
+    // not flash skeletons or empty-state on every keystroke.
+    placeholderData: keepPreviousData,
   });
 
   const projectItems = sites.data?.items ?? [];
@@ -407,7 +410,7 @@ function ProjectProjectsPage() {
         </div>
       </div>
 
-      {sites.isLoading ? (
+      {sites.isLoading && !sites.data ? (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((slot) => (
             <li key={slot} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -428,7 +431,11 @@ function ProjectProjectsPage() {
           </p>
         </div>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul
+          className={`grid gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${
+            sites.isPlaceholderData ? 'opacity-60' : ''
+          }`}
+        >
           {projectItems.map((site) => (
             <li key={site.id}>
               <ProjectCard
