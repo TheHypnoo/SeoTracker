@@ -429,6 +429,20 @@ describe('sitesService', () => {
     });
   });
 
+  describe('deleteSchedule', () => {
+    it('asserts schedule write access then deletes the schedule row', async () => {
+      db.where
+        .mockReturnValueOnce(thenable([{ id: 's1', projectId: 'p1' }]))
+        .mockResolvedValueOnce(undefined);
+
+      const out = await service.deleteSchedule('s1', 'u1');
+
+      expect(projects.assertPermission).toHaveBeenCalledWith('p1', 'u1', expect.any(String));
+      expect(db.delete).toHaveBeenCalledTimes(1);
+      expect(out).toStrictEqual({ success: true });
+    });
+  });
+
   describe('loadLatestRunsByProject', () => {
     it('returns empty rows without querying when no site ids are provided', async () => {
       await expect(

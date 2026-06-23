@@ -15,6 +15,7 @@ vi.mock(
       createServerFn: () => ({
         handler: <Args extends unknown[], R>(fn: (...args: Args) => R) => fn,
       }),
+      createServerOnlyFn: <Args extends unknown[], R>(fn: (...args: Args) => R) => fn,
     }) as unknown as Partial<ReactStartModule>,
 );
 
@@ -82,6 +83,17 @@ describe('getServerSession (SSR)', () => {
     expect(headers.cookie).toBe('refresh_token=rt-abc; csrf_token=csrf-xyz');
     // Method must be GET — the whole point is read-only, no token rotation.
     expect((init as RequestInit).method).toBe('GET');
+  });
+
+  it('falls back to the Cookie header when getCookie misses the refresh token', async () => {
+    getCookie.mockReturnValue(undefined);
+    getRequestHeader.mockReturnValue('csrf_token=csrf-xyz; refresh_token=rt-from-header');
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { id: 'u1', email: 'a@b.c', name: 'Alice' }));
+
+    const result = await getServerSession();
+
+    expect(result).toStrictEqual({ user: { id: 'u1', email: 'a@b.c', name: 'Alice' } });
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it('uses an empty cookie header when the incoming Cookie header is missing', async () => {

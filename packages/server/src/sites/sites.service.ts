@@ -378,4 +378,22 @@ export class SitesService {
       .limit(1);
     return schedule ?? null;
   }
+
+  async deleteSchedule(siteId: string, userId: string) {
+    const site = await this.getByIdWithPermission(siteId, userId, Permission.SCHEDULE_WRITE);
+
+    await this.db.delete(siteSchedules).where(eq(siteSchedules.siteId, site.id));
+
+    this.emitActivity({
+      projectId: site.projectId,
+      userId,
+      action: ActivityAction.SCHEDULE_UPDATED,
+      resourceType: 'schedule',
+      resourceId: site.id,
+      siteId: site.id,
+      metadata: { enabled: false },
+    });
+
+    return { success: true };
+  }
 }

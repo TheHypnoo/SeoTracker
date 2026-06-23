@@ -14,6 +14,7 @@ import {
   Play,
   Save,
   Settings2,
+  Trash2,
   TrendingDown,
   Workflow,
 } from 'lucide-react';
@@ -35,6 +36,7 @@ import type { PaginatedResponse } from '@seotracker/shared-types';
 import { useAuth } from '../../lib/auth-context';
 import { formatDisplayDate, formatDisplayDateTime } from '../../lib/date-format';
 import { REFETCH_INTERVALS, pollWhileAnyAuditActive } from '../../lib/refetch-intervals';
+import { toAlertRuleUpdatePayload } from '../../lib/site-settings-payloads';
 import { getTimezoneOptions } from '../../lib/timezones';
 
 type AuditRun = {
@@ -244,8 +246,10 @@ function ProjectDetailPage() {
     prevActiveCountRef.current = activeCount;
   }, [activeCount, id, queryClient]);
 
+  const scheduleQueryKey = useMemo(() => ['schedule', id] as const, [id]);
+
   const schedule = useQuery({
-    queryKey: ['schedule', id],
+    queryKey: scheduleQueryKey,
     queryFn: () => auth.api.get<Schedule | null>(`/sites/${id}/schedule`),
     enabled: Boolean(auth.accessToken),
   });
@@ -320,15 +324,58 @@ function ProjectDetailPage() {
         enabled: true,
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['schedule', id] });
+      await queryClient.invalidateQueries({ queryKey: scheduleQueryKey });
       setScheduleModalOpen(false);
+      toast.success('Programación guardada', 'La auditoría automática se ha actualizado.');
+    },
+    onError: (error) => {
+      toast.error(
+        'No se pudo guardar la programación',
+        error instanceof Error ? error.message : undefined,
+      );
+    },
+  });
+
+  const deleteSchedule = useMutation({
+    mutationFn: () => auth.api.delete(`/sites/${id}/schedule`),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: scheduleQueryKey });
+      const previousSchedule = queryClient.getQueryData<Schedule | null>(scheduleQueryKey) ?? null;
+      queryClient.setQueryData<Schedule | null>(scheduleQueryKey, null);
+      return { previousSchedule };
+    },
+    onError: (error, _variables, context) => {
+      queryClient.setQueryData<Schedule | null>(
+        scheduleQueryKey,
+        context?.previousSchedule ?? null,
+      );
+      toast.error(
+        'No se pudo eliminar la programación',
+        error instanceof Error ? error.message : undefined,
+      );
+    },
+    onSuccess: async () => {
+      await queryClient.cancelQueries({ queryKey: scheduleQueryKey });
+      queryClient.setQueryData<Schedule | null>(scheduleQueryKey, null);
+      setScheduleModalOpen(false);
+      toast.success('Programación eliminada', 'La auditoría automática ha quedado desactivada.');
+      await queryClient.invalidateQueries({ queryKey: scheduleQueryKey });
+      queryClient.setQueryData<Schedule | null>(scheduleQueryKey, null);
     },
   });
 
   const saveAlerts = useMutation({
-    mutationFn: () => auth.api.put(`/sites/${id}/alerts`, alertState),
-    onSuccess: async () => {
+    mutationFn: () => auth.api.put(`/sites/${id}/alerts`, toAlertRuleUpdatePayload(alertState)),
+    onSuccess: async (savedRule) => {
+      queryClient.setQueryData(['alerts', id], savedRule);
       await queryClient.invalidateQueries({ queryKey: ['alerts', id] });
+      toast.success('Alertas guardadas', 'La configuración de regresiones se ha actualizado.');
+    },
+    onError: (error) => {
+      toast.error(
+        'No se pudieron guardar las alertas',
+        error instanceof Error ? error.message : undefined,
+      );
     },
   });
 
@@ -364,7 +411,7 @@ function ProjectDetailPage() {
   }, [alerts.data, saveAlerts.isPending, setAlertState]);
 
   useEffect(() => {
-    if (schedule.data && !saveSchedule.isPending) {
+    if (schedule.data && !saveSchedule.isPending && !deleteSchedule.isPending) {
       setScheduleForm({
         frequency: schedule.data.frequency,
         dayOfWeek: String(schedule.data.dayOfWeek ?? 1),
@@ -372,7 +419,7 @@ function ProjectDetailPage() {
         timezone: schedule.data.timezone,
       });
     }
-  }, [saveSchedule.isPending, schedule.data, setScheduleForm]);
+  }, [deleteSchedule.isPending, saveSchedule.isPending, schedule.data, setScheduleForm]);
 
   const scheduleSummary = schedule.data
     ? describeSchedule(schedule.data)
@@ -717,18 +764,33 @@ function ProjectDetailPage() {
               />
             </div>
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="ghost" onClick={() => setScheduleModalOpen(false)}>
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              onClick={() => saveSchedule.mutate()}
-              disabled={saveSchedule.isPending}
-            >
-              <Save size={14} />
-              {saveSchedule.isPending ? 'Guardando...' : 'Guardar'}
-            </Button>
+          <div className="flex flex-wrap justify-between gap-2 pt-2">
+            {schedule.data ? (
+              <Button
+                type="button"
+                variant="danger"
+                onClick={() => deleteSchedule.mutate()}
+                disabled={deleteSchedule.isPending || saveSchedule.isPending}
+              >
+                <Trash2 size={14} />
+                {deleteSchedule.isPending ? 'Eliminando...' : 'Eliminar programación'}
+              </Button>
+            ) : (
+              <span />
+            )}
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" onClick={() => setScheduleModalOpen(false)}>
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                onClick={() => saveSchedule.mutate()}
+                disabled={saveSchedule.isPending || deleteSchedule.isPending}
+              >
+                <Save size={14} />
+                {saveSchedule.isPending ? 'Guardando...' : 'Guardar'}
+              </Button>
+            </div>
           </div>
         </div>
       </Modal>

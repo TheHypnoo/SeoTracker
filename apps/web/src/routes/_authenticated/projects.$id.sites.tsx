@@ -1,6 +1,6 @@
 import { useForm } from '@tanstack/react-form';
 import { Link, createFileRoute } from '@tanstack/react-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Eye, Globe, Play, Plus, Search, Zap } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '#/components/button';
@@ -90,6 +90,9 @@ function ProjectProjectsPage() {
     },
     enabled: Boolean(auth.accessToken),
     refetchInterval: pollWhileAnyLatestAuditActive,
+    // Keep the previous page visible while typing/filtering so the grid does
+    // not flash skeletons or empty-state on every keystroke.
+    placeholderData: keepPreviousData,
   });
 
   const projectItems = sites.data?.items ?? [];
@@ -133,7 +136,9 @@ function ProjectProjectsPage() {
   });
 
   const runAudit = useMutation({
-    mutationFn: (siteId: string) => auth.api.post(`/sites/${siteId}/audits/run`),
+    mutationFn: async (siteIds: string[]) => {
+      await Promise.all(siteIds.map((siteId) => auth.api.post(`/sites/${siteId}/audits/run`)));
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['sites', id] });
       await queryClient.invalidateQueries({
@@ -185,16 +190,20 @@ function ProjectProjectsPage() {
           <Button
             type="button"
             onClick={() => {
-              const firstProject = projectItems[0];
-              if (firstProject) {
-                runAudit.mutate(firstProject.id);
+              const siteIds = projectItems.map((site) => site.id);
+              if (siteIds.length > 0) {
+                runAudit.mutate(siteIds);
               }
             }}
             disabled={!projectItems.length || runAudit.isPending}
             size="sm"
           >
             <Play size={14} />
-            {runAudit.isPending ? 'Lanzando...' : 'Nueva auditoría'}
+            {runAudit.isPending
+              ? 'Lanzando...'
+              : projectItems.length > 1
+                ? `Auditar ${projectItems.length} dominios`
+                : 'Nueva auditoría'}
           </Button>
         </div>
       </div>
@@ -407,7 +416,7 @@ function ProjectProjectsPage() {
         </div>
       </div>
 
-      {sites.isLoading ? (
+      {sites.isLoading && !sites.data ? (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((slot) => (
             <li key={slot} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -428,12 +437,16 @@ function ProjectProjectsPage() {
           </p>
         </div>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul
+          className={`grid gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${
+            sites.isPlaceholderData ? 'opacity-60' : ''
+          }`}
+        >
           {projectItems.map((site) => (
             <li key={site.id}>
               <ProjectCard
                 site={site}
-                onRun={() => runAudit.mutate(site.id)}
+                onRun={() => runAudit.mutate([site.id])}
                 running={runAudit.isPending}
               />
             </li>

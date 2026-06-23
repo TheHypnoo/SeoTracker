@@ -25,6 +25,7 @@ describe('sitesController', () => {
       delete: jest.fn().mockResolvedValue('deleted'),
       upsertSchedule: jest.fn().mockResolvedValue('scheduled'),
       getSchedule: jest.fn().mockResolvedValue('schedule'),
+      deleteSchedule: jest.fn().mockResolvedValue('scheduleDeleted'),
     };
 
     crawlConfigService = { getForUser: jest.fn(), update: jest.fn() };
@@ -83,11 +84,13 @@ describe('sitesController', () => {
     expect(service.delete).toHaveBeenCalledWith('s1', 'u-1');
   });
 
-  it('upsertSchedule / getSchedule delegate', () => {
+  it('upsertSchedule / getSchedule / deleteSchedule delegate', () => {
     void controller.upsertSchedule(USER, 's1', { frequency: 'DAILY' } as never);
     void controller.getSchedule(USER, 's1');
+    void controller.deleteSchedule(USER, 's1');
     expect(service.upsertSchedule).toHaveBeenCalledWith('s1', 'u-1', { frequency: 'DAILY' });
     expect(service.getSchedule).toHaveBeenCalledWith('s1', 'u-1');
+    expect(service.deleteSchedule).toHaveBeenCalledWith('s1', 'u-1');
   });
 
   it('crawl config endpoints delegate', () => {
