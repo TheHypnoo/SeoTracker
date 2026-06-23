@@ -136,7 +136,9 @@ function ProjectProjectsPage() {
   });
 
   const runAudit = useMutation({
-    mutationFn: (siteId: string) => auth.api.post(`/sites/${siteId}/audits/run`),
+    mutationFn: async (siteIds: string[]) => {
+      await Promise.all(siteIds.map((siteId) => auth.api.post(`/sites/${siteId}/audits/run`)));
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['sites', id] });
       await queryClient.invalidateQueries({
@@ -188,16 +190,20 @@ function ProjectProjectsPage() {
           <Button
             type="button"
             onClick={() => {
-              const firstProject = projectItems[0];
-              if (firstProject) {
-                runAudit.mutate(firstProject.id);
+              const siteIds = projectItems.map((site) => site.id);
+              if (siteIds.length > 0) {
+                runAudit.mutate(siteIds);
               }
             }}
             disabled={!projectItems.length || runAudit.isPending}
             size="sm"
           >
             <Play size={14} />
-            {runAudit.isPending ? 'Lanzando...' : 'Nueva auditoría'}
+            {runAudit.isPending
+              ? 'Lanzando...'
+              : projectItems.length > 1
+                ? `Auditar ${projectItems.length} dominios`
+                : 'Nueva auditoría'}
           </Button>
         </div>
       </div>
@@ -440,7 +446,7 @@ function ProjectProjectsPage() {
             <li key={site.id}>
               <ProjectCard
                 site={site}
-                onRun={() => runAudit.mutate(site.id)}
+                onRun={() => runAudit.mutate([site.id])}
                 running={runAudit.isPending}
               />
             </li>
